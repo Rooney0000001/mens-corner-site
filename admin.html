@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Men's Corner Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #000;
+    --surface: #141414;
+    --line: #2a2a2a;
+    --text: #fff;
+    --muted: #a3a3a3;
+    --danger: #ff5a5a;
+    --ok: #fff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  h1, h2 { font-family: Montserrat, Inter, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 80px; }
+
+  /* Login */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .login-box { width: 100%; max-width: 360px; }
+  .login-box h1 { font-size: 28px; line-height: 1.1; margin-bottom: 8px; }
+  .login-box p { color: var(--muted); margin-bottom: 20px; }
+
+  /* Header */
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 8px 0 16px; }
+  header.top h1 { font-size: 20px; }
+  .link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 8px 0; }
+
+  /* Tabs */
+  nav.tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  nav.tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; background: transparent; border: 1px solid var(--line); padding: 10px 16px; cursor: pointer; font-weight: 500; }
+  .tab[aria-selected="true"] { background: #fff; color: #000; border-color: #fff; }
+
+  /* Form */
+  .panel { background: var(--surface); border: 1px solid var(--line); padding: 16px; margin-bottom: 28px; }
+  .panel h2 { font-size: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 14px; font-weight: 500; margin: 14px 0 6px; }
+  label:first-of-type { margin-top: 0; }
+  input, select, textarea {
+    width: 100%; background: #000; border: 1px solid var(--line); padding: 12px; border-radius: 0;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  textarea.tall { min-height: 280px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .btn { background: #fff; color: #000; border: 1px solid #fff; padding: 12px 20px; font-weight: 600; cursor: pointer; }
+  .btn.ghost { background: transparent; color: #fff; border-color: var(--line); }
+  .btn:disabled { opacity: .5; cursor: wait; }
+
+  /* List */
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .list-head h2 { font-size: 16px; }
+  .count { color: var(--muted); font-size: 14px; }
+  .item { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .item-main { min-width: 0; flex: 1; }
+  .item-title { font-weight: 600; overflow-wrap: anywhere; }
+  .item-meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .badge { display: inline-block; border: 1px solid var(--muted); color: var(--muted); font-size: 12px; padding: 0 6px; margin-left: 6px; }
+  .item-btns { display: flex; gap: 6px; flex: 0 0 auto; }
+  .small { background: transparent; border: 1px solid var(--line); padding: 8px 12px; cursor: pointer; font-size: 14px; }
+  .small.del { color: var(--danger); border-color: #4a2222; }
+  .empty { color: var(--muted); padding: 20px 0; }
+  .thumb { width: 44px; height: 44px; object-fit: cover; border: 1px solid var(--line); flex: 0 0 auto; }
+
+  /* Toast */
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(20px); background: #fff; color: #000; padding: 12px 18px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 90vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { background: var(--danger); color: #000; }
+
+  .hidden { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login" class="login hidden">
+  <div class="login-box">
+    <h1>Men's Corner admin</h1>
+    <p>Enter the admin password to manage the site.</p>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <div class="actions"><button id="loginBtn" class="btn" style="width:100%">Log in</button></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="wrap hidden">
+  <header class="top">
+    <h1>Men's Corner</h1>
+    <button id="logout" class="link-btn">Log out</button>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <section class="panel" id="formPanel"></section>
+  <section id="listPanel"></section>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+const API = 'https://menscorner-backend.rooneywonder90.workers.dev';
+let KEY = localStorage.getItem('mc_admin_key') || '';
+let current = 'posts';
+let editingId = null;
+let categories = [];
+
+const SECTIONS = {
+  posts: {
+    label: 'Posts', single: 'post', path: '/api/posts?all=1',
+    fields: [
+      { n: 'title', l: 'Title', t: 'text', req: true },
+      { n: 'category_id', l: 'Category', t: 'category' },
+      { n: 'cover_url', l: 'Cover image link', t: 'url', hint: 'Paste a direct image link.' },
+      { n: 'excerpt', l: 'Short summary', t: 'textarea', hint: 'One or two sentences shown on the blog list.' },
+      { n: 'content', l: 'Post', t: 'textarea', tall: true, req: true, hint: 'Leave a blank line between paragraphs.' },
+      { n: 'published', l: 'Status', t: 'select', opts: [['1', 'Published'], ['0', 'Draft']], def: '1' },
+    ],
+    title: (r) => r.title,
+    meta: (r) => [r.category_name || 'No category', fmtDate(r.created_at)].join(' | '),
+    badge: (r) => (r.published ? '' : 'Draft'),
+    thumb: (r) => r.cover_url,
+  },
+  words: {
+    label: 'Word of the day', single: 'word', path: '/api/words',
+    fields: [
+      { n: 'word', l: 'Word', t: 'text', req: true },
+      { n: 'meaning', l: 'Meaning', t: 'textarea', req: true },
+      { n: 'example', l: 'Example or reflection', t: 'textarea' },
+      { n: 'date', l: 'Show on date', t: 'date', req: true },
+    ],
+    title: (r) => r.word,
+    meta: (r) => r.date,
+  },
+  videos: {
+    label: 'Videos', single: 'video', path: '/api/videos',
+    fields: [
+      { n: 'title', l: 'Title', t: 'text', req: true },
+      { n: 'url', l: 'Video link', t: 'url', req: true, hint: 'YouTube or Facebook link.' },
+      { n: 'thumbnail_url', l: 'Thumbnail link', t: 'url' },
+      { n: 'description', l: 'Description', t: 'textarea' },
+    ],
+    title: (r) => r.title,
+    meta: (r) => r.url,
+    thumb: (r) => r.thumbnail_url,
+  },
+  photos: {
+    label: 'Photos', single: 'photo', path: '/api/photos',
+    fields: [
+      { n: 'url', l: 'Image link', t: 'url', req: true, hint: 'Paste a direct image link.' },
+      { n: 'caption', l: 'Caption', t: 'text' },
+    ],
+    title: (r) => r.caption || 'Untitled photo',
+    meta: (r) => r.url,
+    thumb: (r) => r.url,
+  },
+  categories: {
+    label: 'Categories', single: 'category', path: '/api/categories',
+    fields: [{ n: 'name', l: 'Category name', t: 'text', req: true }],
+    title: (r) => r.name,
+    meta: (r) => r.slug,
+  },
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (d) => (d ? String(d).slice(0, 10) : '');
+
+function toast(msg, isError = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (t.className = ''), 2600);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    ...opts,
+    headers: { 'content-type': 'application/json', 'x-admin-key': KEY },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) { logout(); throw new Error('Session expired. Log in again.'); }
+    throw new Error(data.error || 'Request failed');
+  }
+  return data;
+}
+
+/* ---------- Auth ---------- */
+async function login() {
+  const btn = $('loginBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch(API + '/api/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: $('pw').value }),
+    });
+    if (!res.ok) throw new Error('Wrong password. Try again.');
+    KEY = $('pw').value;
+    localStorage.setItem('mc_admin_key', KEY);
+    showApp();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+function logout() {
+  KEY = '';
+  localStorage.removeItem('mc_admin_key');
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  $('pw').value = '';
+}
+async function showApp() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  await loadCategories();
+  renderTabs();
+  renderSection();
+}
+
+/* ---------- Data ---------- */
+async function loadCategories() {
+  try { categories = await api('/api/categories'); } catch { categories = []; }
+}
+
+function renderTabs() {
+  $('tabs').innerHTML = Object.entries(SECTIONS)
+    .map(([k, s]) => `<button class="tab" role="tab" data-k="${k}" aria-selected="${k === current}">${s.label}</button>`)
+    .join('');
+}
+
+async function renderSection() {
+  editingId = null;
+  renderForm();
+  await renderList();
+}
+
+function renderForm(row = null) {
+  const s = SECTIONS[current];
+  const fields = s.fields.map((f) => {
+    let val = row ? row[f.n] : (f.def ?? (f.t === 'date' ? today() : ''));
+    if (val === null || val === undefined) val = '';
+    let input;
+    if (f.t === 'textarea') {
+      input = `<textarea id="f_${f.n}" class="${f.tall ? 'tall' : ''}">${esc(val)}</textarea>`;
+    } else if (f.t === 'select') {
+      input = `<select id="f_${f.n}">${f.opts.map(([v, l]) => `<option value="${v}" ${String(val) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    } else if (f.t === 'category') {
+      input = `<select id="f_${f.n}"><option value="">No category</option>${categories.map((c) => `<option value="${c.id}" ${String(val) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+    } else {
+      input = `<input id="f_${f.n}" type="${f.t}" value="${esc(val)}">`;
+    }
+    return `<label for="f_${f.n}">${f.l}</label>${input}${f.hint ? `<div class="hint">${f.hint}</div>` : ''}`;
+  }).join('');
+
+  $('formPanel').innerHTML = `
+    <h2>${editingId ? 'Edit' : 'Add'} ${s.single}</h2>
+    ${fields}
+    <div class="actions">
+      <button class="btn" id="saveBtn">${editingId ? 'Save changes' : 'Publish ' + s.single}</button>
+      ${editingId ? '<button class="btn ghost" id="cancelBtn">Cancel</button>' : ''}
+    </div>`;
+  $('saveBtn').onclick = save;
+  if ($('cancelBtn')) $('cancelBtn').onclick = () => { editingId = null; renderForm(); };
+}
+
+async function renderList() {
+  const s = SECTIONS[current];
+  $('listPanel').innerHTML = '<p class="empty">Loading...</p>';
+  try {
+    const rows = await api(s.path);
+    window._rows = rows;
+    const items = rows.map((r) => `
+      <div class="item">
+        ${s.thumb && s.thumb(r) ? `<img class="thumb" src="${esc(s.thumb(r))}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
+        <div class="item-main">
+          <div class="item-title">${esc(s.title(r))}${s.badge && s.badge(r) ? `<span class="badge">${s.badge(r)}</span>` : ''}</div>
+          <div class="item-meta">${esc(s.meta(r))}</div>
+        </div>
+        <div class="item-btns">
+          <button class="small" data-edit="${r.id}">Edit</button>
+          <button class="small del" data-del="${r.id}">Delete</button>
+        </div>
+      </div>`).join('');
+    $('listPanel').innerHTML = `
+      <div class="list-head"><h2>${s.label}</h2><span class="count">${rows.length} total</span></div>
+      ${items || `<p class="empty">No ${s.label.toLowerCase()} yet. Use the form above to add the first one.</p>`}`;
+  } catch (e) {
+    $('listPanel').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  }
+}
+
+async function save() {
+  const s = SECTIONS[current];
+  const body = {};
+  for (const f of s.fields) {
+    let v = $('f_' + f.n).value.trim();
+    if (f.req && !v) { toast(`${f.l} is required.`, true); return; }
+    if (f.n === 'category_id') v = v ? Number(v) : null;
+    if (f.n === 'published') v = Number(v);
+    body[f.n] = v;
+  }
+  const btn = $('saveBtn');
+  btn.disabled = true;
+  try {
+    const base = '/api/' + current;
+    if (editingId) await api(`${base}/${editingId}`, { method: 'PUT', body: JSON.stringify(body) });
+    else await api(base, { method: 'POST', body: JSON.stringify(body) });
+    toast(editingId ? 'Changes saved' : 'Published');
+    if (current === 'categories') await loadCategories();
+    editingId = null;
+    renderForm();
+    await renderList();
+  } catch (e) {
+    toast(e.message, true);
+    btn.disabled = false;
+  }
+}
+
+async function del(id) {
+  if (!confirm('Delete this ' + SECTIONS[current].single + '? This cannot be undone.')) return;
+  try {
+    await api(`/api/${current}/${id}`, { method: 'DELETE' });
+    toast('Deleted');
+    if (current === 'categories') await loadCategories();
+    await renderList();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- Events ---------- */
+$('tabs').addEventListener('click', (e) => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  current = k;
+  renderTabs();
+  renderSection();
+});
+$('listPanel').addEventListener('click', (e) => {
+  const ed = e.target.dataset.edit;
+  const dl = e.target.dataset.del;
+  if (ed) {
+    const row = (window._rows || []).find((r) => String(r.id) === ed);
+    editingId = ed;
+    renderForm(row);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (dl) del(dl);
+});
+$('loginBtn').onclick = login;
+$('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+$('logout').onclick = logout;
+
+/* ---------- Start ---------- */
+if (KEY) showApp(); else $('login').classList.remove('hidden');
+</script>
+</body>
+</html>
