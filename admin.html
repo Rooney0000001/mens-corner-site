@@ -86,7 +86,9 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.error { background: var(--danger); color: #000; }
 
-  .hidden { display: none !important; }
+  .up-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .preview { max-width: 180px; max-height: 130px; margin-top: 10px; border: 1px solid var(--line); object-fit: cover; }
+  .hidden, [hidden] { display: none !important; }
   @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 </style>
 </head>
@@ -129,7 +131,7 @@ const SECTIONS = {
     fields: [
       { n: 'title', l: 'Title', t: 'text', req: true },
       { n: 'category_id', l: 'Category', t: 'category' },
-      { n: 'cover_url', l: 'Cover image link', t: 'url', hint: 'Paste a direct image link.' },
+      { n: 'cover_url', l: 'Cover image', t: 'url', img: true, hint: 'Choose a photo from your gallery, or paste a link.' },
       { n: 'excerpt', l: 'Short summary', t: 'textarea', hint: 'One or two sentences shown on the blog list.' },
       { n: 'content', l: 'Post', t: 'textarea', tall: true, req: true, hint: 'Leave a blank line between paragraphs.' },
       { n: 'published', l: 'Status', t: 'select', opts: [['1', 'Published'], ['0', 'Draft']], def: '1' },
@@ -155,7 +157,7 @@ const SECTIONS = {
     fields: [
       { n: 'title', l: 'Title', t: 'text', req: true },
       { n: 'url', l: 'Video link', t: 'url', req: true, hint: 'YouTube or Facebook link.' },
-      { n: 'thumbnail_url', l: 'Thumbnail link', t: 'url' },
+      { n: 'thumbnail_url', l: 'Thumbnail', t: 'url', img: true, hint: 'Optional. YouTube videos get a thumbnail on their own.' },
       { n: 'description', l: 'Description', t: 'textarea' },
     ],
     title: (r) => r.title,
@@ -165,7 +167,7 @@ const SECTIONS = {
   photos: {
     label: 'Photos', single: 'photo', path: '/api/photos',
     fields: [
-      { n: 'url', l: 'Image link', t: 'url', req: true, hint: 'Paste a direct image link.' },
+      { n: 'url', l: 'Photo', t: 'url', req: true, img: true, hint: 'Choose from your gallery. Select several photos at once to add them all.' },
       { n: 'caption', l: 'Caption', t: 'text' },
     ],
     title: (r) => r.caption || 'Untitled photo',
@@ -273,7 +275,12 @@ function renderForm(row = null) {
     } else {
       input = `<input id="f_${f.n}" type="${f.t}" value="${esc(val)}">`;
     }
-    return `<label for="f_${f.n}">${f.l}</label>${input}${f.hint ? `<div class="hint">${f.hint}</div>` : ''}`;
+    const extra = f.img
+      ? `<div class="up-row"><button type="button" class="small" data-pick="${f.n}">Choose from gallery</button><span class="hint" id="st_${f.n}"></span></div>
+         <input type="file" id="file_${f.n}" accept="image/*" ${current === 'photos' ? 'multiple' : ''} hidden>
+         <img class="preview" id="pv_${f.n}" alt="" hidden>`
+      : '';
+    return `<label for="f_${f.n}">${f.l}</label>${input}${extra}${f.hint ? `<div class="hint">${f.hint}</div>` : ''}`;
   }).join('');
 
   $('formPanel').innerHTML = `
@@ -284,6 +291,7 @@ function renderForm(row = null) {
       ${editingId ? '<button class="btn ghost" id="cancelBtn">Cancel</button>' : ''}
     </div>`;
   $('saveBtn').onclick = save;
+  wireUploads();
   if ($('cancelBtn')) $('cancelBtn').onclick = () => { editingId = null; renderForm(); };
 }
 
@@ -312,6 +320,80 @@ async function renderList() {
     $('listPanel').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
   }
 }
+
+/* ---------- Photo upload from gallery ---------- */
+async function compress(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    bmp = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('This photo type is not supported. Try a JPG or PNG.'));
+      i.src = URL.createObjectURL(file);
+    });
+  }
+  const w0 = bmp.width || bmp.naturalWidth;
+  const h0 = bmp.height || bmp.naturalHeight;
+  let max = 1600, q = 0.82, out = '';
+  for (let tries = 0; tries < 6; tries++) {
+    const k = Math.min(1, max / Math.max(w0, h0));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w0 * k);
+    c.height = Math.round(h0 * k);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/jpeg', q).split(',')[1];
+    if (out.length < 1400000) break;
+    q -= 0.1;
+    max *= 0.8;
+  }
+  return out;
+}
+async function uploadImage(file) {
+  const data = await compress(file);
+  const res = await api('/api/upload', { method: 'POST', body: JSON.stringify({ mime: 'image/jpeg', data }) });
+  return res.url;
+}
+function wireUploads() {
+  SECTIONS[current].fields.filter((f) => f.img).forEach((f) => {
+    const input = $('f_' + f.n);
+    const file = $('file_' + f.n);
+    const st = $('st_' + f.n);
+    const pv = $('pv_' + f.n);
+    const showPv = () => { if (input.value) { pv.src = input.value; pv.hidden = false; } else pv.hidden = true; };
+    showPv();
+    input.addEventListener('change', showPv);
+    file.onchange = async () => {
+      const files = [...file.files];
+      if (!files.length) return;
+      const multi = current === 'photos' && files.length > 1;
+      let done = 0;
+      try {
+        for (const item of files) {
+          st.textContent = `Uploading ${done + 1} of ${files.length}...`;
+          const url = await uploadImage(item);
+          if (multi) await api('/api/photos', { method: 'POST', body: JSON.stringify({ url, caption: '' }) });
+          else { input.value = url; showPv(); }
+          done++;
+        }
+        st.textContent = multi ? '' : 'Uploaded. Tap the button below to save.';
+        if (multi) { toast(`${done} photos added`); await renderList(); }
+      } catch (e) {
+        st.textContent = '';
+        toast(e.message, true);
+        if (multi && done) await renderList();
+      }
+      file.value = '';
+    };
+  });
+}
+$('formPanel').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pick]');
+  if (b) $('file_' + b.dataset.pick).click();
+});
 
 async function save() {
   const s = SECTIONS[current];
