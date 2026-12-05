@@ -2,7 +2,9 @@ document.documentElement.classList.add('js');
 
 const CONFIG = {
   API: 'https://menscorner-backend.rooneywonder90.workers.dev',
-  WHATSAPP_URL: '', // paste your WhatsApp channel link here, between the quotes
+  WHATSAPP_URL: '',   // paste your WhatsApp channel link here, between the quotes
+  LOGO_URL: '',       // optional: e.g. '/emblem.png' after you upload your logo file
+  ISSUE_START: '2026-12', // the month that counts as Issue No. 01
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -11,7 +13,7 @@ const fmtDate = (d) => {
   if (!d) return '';
   const s = String(d);
   const iso = s.length > 10 ? s.replace(' ', 'T') + 'Z' : s + 'T00:00:00';
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 };
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const get = async (path) => {
@@ -19,6 +21,8 @@ const get = async (path) => {
   if (!r.ok) throw new Error('Request failed');
   return r.json();
 };
+let postsP = null;
+const getPosts = () => (postsP = postsP || get('/api/posts?limit=100'));
 const ytId = (u) => ((u || '').match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/)([\w-]{11})/) || [])[1];
 const videoThumb = (v) => v.thumbnail_url || (ytId(v.url) ? `https://i.ytimg.com/vi/${ytId(v.url)}/hqdefault.jpg` : '');
 const img = (url, cls = '') => (url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">` : '');
@@ -26,6 +30,14 @@ const state = (msg) => `<p class="state">${msg}</p>`;
 const FAIL = 'Could not load this right now. Check your connection and refresh.';
 const readMins = (t) => Math.max(1, Math.round(String(t || '').trim().split(/\s+/).length / 200));
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
+const issueLine = () => {
+  const [y, m] = CONFIG.ISSUE_START.split('-').map(Number);
+  const now = new Date();
+  const n = Math.max(1, (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - m) + 1);
+  return `Issue No. ${String(n).padStart(2, '0')} \u00b7 ${now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`;
+};
+const wordmark = () => `<span class="wordmark">Men's <em>Corner</em></span>`;
+const logo = (cls = '') => (CONFIG.LOGO_URL ? `<img class="${cls}" src="${esc(CONFIG.LOGO_URL)}" alt="">` : '');
 
 function observeReveals() {
   const els = document.querySelectorAll('.reveal:not(.in)');
@@ -49,43 +61,84 @@ function fitWord(el) {
 }
 
 /* ---------- Page chrome ---------- */
+const NAV = [['/', 'Home'], ['/#word', 'Word of the day'], ['/#posts', 'Posts'], ['/#videos', 'Videos'], ['/#photos', 'Photos']];
+const ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+const ICON_MENU = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+
 function chrome() {
-  const join = CONFIG.WHATSAPP_URL ? `<a class="join" href="${esc(CONFIG.WHATSAPP_URL)}" target="_blank" rel="noopener">Join the channel</a>` : '';
-  const links = [['/#word', 'Word of the day'], ['/#posts', 'Posts'], ['/#videos', 'Videos'], ['/#photos', 'Photos']];
+  const join = CONFIG.WHATSAPP_URL ? `<a class="btn" href="${esc(CONFIG.WHATSAPP_URL)}" target="_blank" rel="noopener">Join</a>` : '';
   document.body.insertAdjacentHTML('afterbegin', `
-    <header class="site-head"><div class="wrap">
-      <div class="bar"><a class="brand" href="/"><img src="/logo-mark.png" alt=""><span>Men's Corner</span></a>${join}</div>
-      <nav class="nav" aria-label="Main">${links.map(([h, l]) => `<a href="${h}">${l}</a>`).join('')}</nav>
-    </div></header>`);
+    <header class="site-head"><div class="wrap bar">
+      <a class="brand" href="/">${logo()}${wordmark()}</a>
+      <div class="head-actions">
+        <button class="icon-btn" id="searchBtn" aria-label="Search">${ICON_SEARCH}</button>
+        <button class="icon-btn" id="menuBtn" aria-label="Menu">${ICON_MENU}</button>
+      </div>
+    </div></header>
+    <div class="overlay" id="menu" hidden>
+      <div class="overlay-top"><span class="label">Menu</span><button class="icon-btn" data-close aria-label="Close menu">${ICON_CLOSE}</button></div>
+      <div class="overlay-inner"><nav class="menu-links">${NAV.map(([h, l]) => `<a href="${h}">${l}</a>`).join('')}</nav>
+      ${join ? `<div style="margin-top:28px">${join}</div>` : ''}</div>
+    </div>
+    <div class="overlay" id="search" hidden>
+      <div class="overlay-top"><span class="label">Search</span><button class="icon-btn" data-close aria-label="Close search">${ICON_CLOSE}</button></div>
+      <div class="overlay-inner"><input class="search-input" id="q" type="search" placeholder="Search posts" autocomplete="off"><div id="qres"></div></div>
+    </div>`);
+  const joinBlock = CONFIG.WHATSAPP_URL
+    ? `<div class="foot-join"><h3 class="foot-h">Join the channel</h3><p>Daily guidance and the word of the day, straight to your WhatsApp.</p><a class="btn" href="${esc(CONFIG.WHATSAPP_URL)}" target="_blank" rel="noopener">Join</a></div>`
+    : '<div></div>';
   document.body.insertAdjacentHTML('beforeend', `
     <footer class="site-foot"><div class="wrap">
-      <img src="/logo.png" alt="Men's Corner">
-      <nav class="foot-links" aria-label="Footer">${links.map(([h, l]) => `<a href="${h}">${l}</a>`).join('')}</nav>
-      <span>&copy; ${new Date().getFullYear()} Men's Corner</span>
+      <div class="foot-grid">
+        <div><div class="foot-brand">${logo()}${wordmark()}</div><p class="foot-tag">Guidance for the modern man. Masculinity, discipline and purpose.</p></div>
+        <div><h3 class="foot-h">Explore</h3><nav class="foot-links">${NAV.map(([h, l]) => `<a href="${h}">${l}</a>`).join('')}</nav></div>
+        ${joinBlock}
+      </div>
+      <div class="foot-rule"></div>
+      <div class="foot-copy"><span>&copy; ${new Date().getFullYear()} Men's Corner. All rights reserved.</span><span>Crafted with discipline.</span></div>
     </div></footer>`);
+
+  const menu = $('#menu');
+  const search = $('#search');
+  const closeAll = () => { menu.hidden = true; search.hidden = true; document.body.style.overflow = ''; };
+  $('#menuBtn').onclick = () => { menu.hidden = false; document.body.style.overflow = 'hidden'; };
+  $('#searchBtn').onclick = () => { search.hidden = false; document.body.style.overflow = 'hidden'; $('#q').focus(); };
+  document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeAll));
+  menu.addEventListener('click', (e) => { if (e.target.closest('a')) closeAll(); });
+  search.addEventListener('click', (e) => { if (e.target.closest('a')) closeAll(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+  $('#q').addEventListener('input', async (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    const out = $('#qres');
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    try {
+      const posts = await getPosts();
+      const hits = posts.filter((p) => [p.title, p.excerpt, p.category_name, p.content].some((f) => String(f || '').toLowerCase().includes(q)));
+      out.innerHTML = hits.length ? hits.slice(0, 12).map((p, i) => postRow(p, i)).join('') : state('No posts match that search.');
+    } catch { out.innerHTML = state(FAIL); }
+  });
 }
 
 /* ---------- Renderers ---------- */
+function byline(p) {
+  return `<div class="byline muted-caps"><span>Men's Corner</span><i></i><span>${fmtDate(p.created_at)}</span><i></i><span>${readMins(p.content)} min read</span></div>`;
+}
 function featuredPost(p) {
   const bg = p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : '';
   return `<a class="featured" href="/post?slug=${encodeURIComponent(p.slug)}" ${bg}>
-    <div class="inner"><span class="tag">${esc(p.category_name || '')}</span>
-    <h3>${esc(p.title)}</h3>${p.excerpt ? `<p>${esc(p.excerpt)}</p>` : ''}</div></a>`;
+    <div class="inner"><span class="label">${esc(p.category_name || '')}</span><h3>${esc(p.title)}</h3>${byline(p)}</div></a>`;
 }
-function postCard(p, i = 0) {
-  const media = p.cover_url ? `<img class="cv" src="${esc(p.cover_url)}" alt="" loading="lazy" onerror="this.remove()">` : `<img class="mk" src="/logo-mark.png" alt="">`;
-  return `<a class="pcard" style="--n:${Math.min(i, 8)}" href="/post?slug=${encodeURIComponent(p.slug)}">
-    <div class="pimg">${media}</div>
-    <div class="pbody"><span class="tag">${esc(p.category_name || '')}</span>
-      <h3>${esc(p.title)}</h3>${p.excerpt ? `<p class="pex">${esc(p.excerpt)}</p>` : ''}
-      <div class="pmeta"><span>${fmtDate(p.created_at)}</span><span>${readMins(p.content)} min read</span></div>
-    </div></a>`;
+function postRow(p, i = 0) {
+  const thumb = p.cover_url ? `<img class="rthumb" src="${esc(p.cover_url)}" alt="" loading="lazy" onerror="this.remove()">` : '<div class="rthumb ph"></div>';
+  return `<a class="row" style="--n:${Math.min(i, 8)}" href="/post?slug=${encodeURIComponent(p.slug)}">${thumb}
+    <div class="rbody"><span class="label">${esc(p.category_name || '')}</span><h3>${esc(p.title)}</h3><span class="muted-caps">${fmtDate(p.created_at)}</span></div></a>`;
 }
 function videoCard(v, i) {
   return `<button class="vcard" data-v="${i}"><div class="vthumb">${img(videoThumb(v))}</div><h3>${esc(v.title)}</h3></button>`;
 }
 function wordItem(w) {
-  return `<div class="word-item"><div class="meta">${fmtDate(w.date)}</div><h3>${esc(w.word)}</h3><p>${esc(w.meaning)}</p>${w.example ? `<p class="ex">${esc(w.example)}</p>` : ''}</div>`;
+  return `<div class="word-item"><div class="muted-caps">${fmtDate(w.date)}</div><h3>${esc(w.word)}</h3><p>${esc(w.meaning)}</p>${w.example ? `<p class="ex">${esc(w.example)}</p>` : ''}</div>`;
 }
 
 /* ---------- Modal, player, lightbox ---------- */
@@ -156,12 +209,12 @@ async function loadWord() {
   try {
     const w = await get('/api/words/today');
     if (!w) {
-      box.innerHTML = `<div class="wordcard"><div class="wc-top"><b>Word of the day</b></div><p class="wc-meaning">Today's word is on its way. Check back soon.</p></div>`;
+      box.innerHTML = `<div class="wordcard"><div class="wc-top"><span class="label">Word of the day</span></div><p class="wc-meaning">Today's word is on its way. Check back soon.</p></div>`;
       return;
     }
-    const letters = [...w.word.toUpperCase()].map((c, i) => (c === ' ' ? ' ' : `<span class="l" style="--i:${i}">${esc(c)}</span>`)).join('');
+    const letters = [...w.word].map((c, i) => (c === ' ' ? ' ' : `<span class="l" style="--i:${i}">${esc(c)}</span>`)).join('');
     box.innerHTML = `<article class="wordcard reveal">
-      <div class="wc-top"><b>Word of the day</b><span>${fmtDate(w.date)}</span></div>
+      <div class="wc-top"><span class="label">Word of the day</span><span class="muted-caps">${fmtDate(w.date)}</span></div>
       <h2 class="wc-word" id="wcw">${letters}</h2>
       <p class="wc-meaning">${esc(w.meaning)}</p>
       ${w.example ? `<p class="wc-ex">${esc(w.example)}</p>` : ''}
@@ -191,23 +244,23 @@ async function loadWord() {
 async function loadPosts(catsP) {
   const box = $('#postsbox');
   try {
-    const [posts, cats] = await Promise.all([get('/api/posts?limit=100'), catsP]);
+    const [posts, cats] = await Promise.all([getPosts(), catsP]);
     if (!posts.length) { box.innerHTML = state('Posts are coming soon.'); return; }
     const used = (cats || []).filter((c) => posts.some((p) => p.category_slug === c.slug));
     let active = null;
     let shown = 6;
     const draw = () => {
       const list = active ? posts.filter((p) => p.category_slug === active) : posts;
-      const chips = used.length ? `<div class="chips">
-        <button class="chip" data-cat="" aria-pressed="${!active}">All</button>
-        ${used.map((c) => `<button class="chip" data-cat="${esc(c.slug)}" aria-pressed="${active === c.slug}">${esc(c.name)}</button>`).join('')}</div>` : '';
+      const tabs = used.length ? `<div class="tabs">
+        <button class="tab" data-cat="" aria-pressed="${!active}">All</button>
+        ${used.map((c) => `<button class="tab" data-cat="${esc(c.slug)}" aria-pressed="${active === c.slug}">${esc(c.name)}</button>`).join('')}</div>` : '';
       let body = '';
       if (list.length) {
         const [first, ...rest] = list;
-        body = featuredPost(first) + `<div class="pgrid">${rest.slice(0, shown).map(postCard).join('')}</div>` +
+        body = featuredPost(first) + `<div class="plist">${rest.slice(0, shown).map(postRow).join('')}</div>` +
           (rest.length > shown ? '<div class="more"><button class="btn ghost" data-more>Show more posts</button></div>' : '');
       } else body = state('No posts in this topic yet.');
-      box.innerHTML = chips + body;
+      box.innerHTML = tabs + body;
     };
     box.onclick = (e) => {
       const c = e.target.closest('[data-cat]');
@@ -263,17 +316,15 @@ const pages = {
   home() {
     const join = CONFIG.WHATSAPP_URL ? `<a class="btn ghost" href="${esc(CONFIG.WHATSAPP_URL)}" target="_blank" rel="noopener">Join on WhatsApp</a>` : '';
     $('#main').innerHTML = `
-      <section class="intro">
-        <img class="watermark" src="/logo-mark.png" alt="">
-        <div class="wrap">
-          <h1 class="rise" style="--d:.05s">A corner for men who want to <em>grow</em></h1>
-          <p class="intro-sub rise" style="--d:.2s">Guidance on masculinity, discipline and everyday life. Read the latest posts, learn today's word and watch the videos, all in one place.</p>
-          <div class="intro-actions rise" style="--d:.35s"><a class="btn" href="#word">See today's word</a><a class="btn ghost" href="#posts">Read the posts</a>${join}</div>
-        </div>
+      <div class="wrap"><div class="issue muted-caps rise">${issueLine()}</div></div>
+      <section class="wrap intro">
+        <h1 class="rise" style="--d:.08s">A corner for men who want to <em>grow</em></h1>
+        <p class="intro-sub rise" style="--d:.22s">Guidance on masculinity, discipline and everyday life. Read the latest posts, learn today's word and watch the videos, all in one place.</p>
+        <div class="intro-actions rise" style="--d:.36s"><a class="btn" href="#word">Today's word</a><a class="btn ghost" href="#posts">The posts</a>${join}</div>
       </section>
       <div class="ticker" aria-hidden="true"><div class="track" id="track"></div></div>
       <section class="wrap word-sec" id="word"><div id="wordbox">${state('Loading...')}</div></section>
-      <section class="wrap section" id="posts"><div class="section-head"><h2>Posts</h2></div><div id="postsbox">${state('Loading...')}</div></section>
+      <section class="wrap section" id="posts"><div class="section-head"><h2>Latest posts</h2></div><div id="postsbox">${state('Loading...')}</div></section>
       <section class="section reveal" id="videos" hidden>
         <div class="wrap"><div class="section-head"><h2>Videos</h2><div class="arrows"><button class="arrow" data-arrow="-1" aria-label="Scroll left">&lsaquo;</button><button class="arrow" data-arrow="1" aria-label="Scroll right">&rsaquo;</button></div></div></div>
         <div id="vbox"></div>
@@ -300,10 +351,10 @@ const pages = {
       const body = String(p.content || '').split(/\n{2,}/).map((t) => `<p>${esc(t.trim()).replace(/\n/g, '<br>')}</p>`).join('');
       main.innerHTML = `<div class="progress" id="prog"></div>
         <article class="article">
-          <a class="back" href="/#posts">&larr; All posts</a><br>
-          <span class="tag">${esc(p.category_name || 'Blog')}</span>
+          <a class="back muted-caps" href="/#posts">&larr; All posts</a><br>
+          <span class="label">${esc(p.category_name || 'Blog')}</span>
           <h1>${esc(p.title)}</h1>
-          <div class="meta"><span>${fmtDate(p.created_at)}</span><span>${readMins(p.content)} min read</span></div>
+          ${byline(p)}
           ${p.cover_url ? `<img class="cover" src="${esc(p.cover_url)}" alt="" onerror="this.remove()">` : ''}
           <div class="prose">${body}</div>
           <div class="share">
@@ -323,13 +374,13 @@ const pages = {
       addEventListener('scroll', onScroll, { passive: true });
       onScroll();
       try {
-        const others = (await get('/api/posts?limit=7')).filter((x) => x.slug !== p.slug).slice(0, 3);
-        if (others.length) $('#more').innerHTML = `<section class="section"><div class="section-head"><h2>More posts</h2></div><div class="pgrid">${others.map(postCard).join('')}</div></section>`;
+        const others = (await getPosts()).filter((x) => x.slug !== p.slug).slice(0, 3);
+        if (others.length) $('#more').innerHTML = `<section class="section"><div class="section-head"><h2>More posts</h2></div><div class="plist">${others.map(postRow).join('')}</div></section>`;
       } catch { /* related posts are optional */ }
     } catch { main.innerHTML = `<div class="article">${state('This post could not be found.')}<a class="btn ghost" href="/#posts">Back to the posts</a></div>`; }
   },
 
-  // Old page addresses now send visitors to the matching section on the home page.
+  // Old page addresses send visitors to the matching section on the home page.
   blog: toHome('#posts'),
   word: toHome('#word'),
   videos: toHome('#videos'),
